@@ -29,7 +29,11 @@
     },
     {
       "matches": ["*://*.instagram.com/*"],
-      "js": ["content/reel-download-button.js"],
+      "js": [
+        "content/ig-dl-ui.js",
+        "content/reel-download-button.js",
+        "content/post-download-button.js"
+      ],
       "run_at": "document_idle"
     },
     {

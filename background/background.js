@@ -44,21 +44,26 @@ function shortcodeFromInstagramPageUrl(pageUrl) {
   }
 }
 
+/** Strict match for optional getVideoData.shortcode (no fallback to full tab list). */
+function filterVideosByExplicitShortcode(videos, code) {
+  const list = videos || [];
+  const c = String(code || "").trim();
+  if (!c) return list;
+  const byId = list.filter((v) => v.videoId === c);
+  if (byId.length) return byId;
+  const needle = `/${c}/`;
+  const byPermalink = list.filter(
+    (v) => typeof v.permalink === "string" && v.permalink.includes(needle),
+  );
+  return byPermalink.length ? byPermalink : [];
+}
+
 function filterVideosForTabUrl(videos, pageUrl) {
   const list = videos || [];
   const code = shortcodeFromInstagramPageUrl(pageUrl);
   if (!code) return list;
-
-  const byId = list.filter((v) => v.videoId === code);
-  if (byId.length) return byId;
-
-  const needle = `/${code}/`;
-  const byPermalink = list.filter(
-    (v) => typeof v.permalink === "string" && v.permalink.includes(needle),
-  );
-  if (byPermalink.length) return byPermalink;
-
-  return list;
+  const narrowed = filterVideosByExplicitShortcode(list, code);
+  return narrowed.length ? narrowed : list;
 }
 
 // ─── Per-Tab Storage ──────────────────────────────────────────
@@ -179,16 +184,28 @@ chrome.runtime.onMessage.addListener((req, sender, sendResponse) => {
         }
 
         let videos = Object.values(data.videos || {});
-        const pathCode = shortcodeFromInstagramPageUrl(tab.url);
-        if (pathCode) {
-          videos = filterVideosForTabUrl(videos, tab.url);
+        const requestedCode =
+          typeof req.shortcode === "string" ? req.shortcode.trim() : "";
+
+        if (requestedCode) {
+          videos = filterVideosByExplicitShortcode(videos, requestedCode);
+        } else {
+          const pathCode = shortcodeFromInstagramPageUrl(tab.url);
+          if (pathCode) {
+            videos = filterVideosForTabUrl(videos, tab.url);
+          }
         }
 
         const filterByPage = shouldFilterVideosByPage(tab.url);
+        const pathCodeForHeuristic = requestedCode
+          ? ""
+          : shortcodeFromInstagramPageUrl(tab.url);
         // If the URL shortcode already resolved to a single clip, do not re-filter by prefetch index
         // (GraphQL entries use reelPrefetchIndex null and would be dropped).
         const usePrefetchHeuristic =
-          filterByPage && (!pathCode || videos.length > 1);
+          filterByPage &&
+          !requestedCode &&
+          (!pathCodeForHeuristic || videos.length > 1);
 
         if (usePrefetchHeuristic) {
           const primary = videos.filter((v) => v.reelPrefetchIndex === 0);
